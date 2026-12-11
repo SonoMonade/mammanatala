@@ -1,0 +1,6 @@
+{
+  "name": "Babbo Segreto",
+  "description": "Organizza il tuo Secret Santa tra amici, colleghi o in famiglia con esclusioni intelligenti, estrazione in presenza e inviti via WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

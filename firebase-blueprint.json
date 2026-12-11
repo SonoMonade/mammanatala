@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "Group": {
+      "title": "Group",
+      "description": "Un gruppo Babbo Segreto condiviso tra i partecipanti.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID dell'organizzatore del gruppo",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nome del gruppo o evento",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "budget": {
+          "type": "string",
+          "description": "Budget massimo indicato dall'organizzatore",
+          "maxLength": 40
+        },
+        "date": {
+          "type": "string",
+          "description": "Data dello scambio regali",
+          "maxLength": 40
+        },
+        "time": {
+          "type": "string",
+          "description": "Ora dello scambio regali",
+          "maxLength": 20
+        },
+        "location": {
+          "type": "string",
+          "description": "Luogo dello scambio regali",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "description": "Regole o note generali dell'evento",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "description": "Stato del sorteggio del gruppo",
+          "enum": ["open", "drawn"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server di creazione"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server ultimo aggiornamento"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "budget",
+        "date",
+        "time",
+        "location",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Profilo pubblico interno al gruppo di un partecipante (senza PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID Firebase del partecipante",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupId": {
+          "type": "string",
+          "description": "ID del gruppo di appartenenza",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nome mostrato nel gruppo",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "Avatar festivo selezionato",
+          "enum": ["santa", "reindeer", "elf", "snowman", "hat", "star"]
+        },
+        "sizesOrPrefs": {
+          "type": "string",
+          "description": "Taglie o preferenze generali",
+          "maxLength": 300
+        },
+        "avoid": {
+          "type": "string",
+          "description": "Cose da evitare per non sbagliare regalo",
+          "maxLength": 300
+        },
+        "exclusions": {
+          "type": "array",
+          "description": "Lista limitata di UID esclusi dall'estrazione (max 20)"
+        },
+        "wishlistCount": {
+          "type": "number",
+          "description": "Conteggio dei desideri presenti nel profilo"
+        },
+        "hasRevealed": {
+          "type": "boolean",
+          "description": "Indica se il partecipante ha già scartato il suo abbinamento"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server di iscrizione"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server ultimo aggiornamento"
+        }
+      },
+      "required": [
+        "uid",
+        "groupId",
+        "displayName",
+        "avatarId",
+        "sizesOrPrefs",
+        "avoid",
+        "exclusions",
+        "wishlistCount",
+        "hasRevealed",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Singolo desiderio con link opzionale nel profilo di un partecipante.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del proprietario del profilo",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Titolo del desiderio",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "detail": {
+          "type": "string",
+          "description": "Dettaglio, taglia o colore opzionale",
+          "maxLength": 200
+        },
+        "url": {
+          "type": "string",
+          "description": "Link opzionale al prodotto",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server di creazione"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server ultimo aggiornamento"
+        }
+      },
+      "required": ["ownerId", "title", "detail", "url", "createdAt", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Abbinamento segreto leggibile esclusivamente dal partecipante che deve fare il regalo.",
+      "type": "object",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "description": "ID del gruppo",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "giverId": {
+          "type": "string",
+          "description": "UID di chi fa il regalo",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientId": {
+          "type": "string",
+          "description": "UID di chi riceve il regalo",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server di estrazione"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server ultimo aggiornamento"
+        }
+      },
+      "required": ["groupId", "giverId", "recipientId", "createdAt", "updatedAt"]
+    },
+    "Membership": {
+      "title": "Membership",
+      "description": "Indice privato dei gruppi a cui l'utente partecipa.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID dell'utente",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupId": {
+          "type": "string",
+          "description": "ID del gruppo",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupName": {
+          "type": "string",
+          "description": "Nome del gruppo per anteprima rapida",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "description": "Ruolo nel gruppo",
+          "enum": ["owner", "member"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server di iscrizione"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server ultimo aggiornamento"
+        }
+      },
+      "required": ["userId", "groupId", "groupName", "role", "joinedAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Group" },
+      "description": "Documenti principali dei gruppi Babbo Segreto."
+    },
+    "/groups/{groupId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Profili dei partecipanti del gruppo senza PII."
+    },
+    "/groups/{groupId}/members/{memberId}/wishlist/{itemId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Elementi della lista dei desideri + link di ciascun partecipante."
+    },
+    "/groups/{groupId}/assignments/{giverId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Abbinamento segreto leggibile solo da giverId."
+    },
+    "/users/{userId}/memberships/{groupId}": {
+      "schema": { "$ref": "#/entities/Membership" },
+      "description": "Indice privato dei gruppi di appartenenza di ciascun utente."
+    }
+  }
+}

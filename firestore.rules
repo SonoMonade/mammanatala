@@ -1,0 +1,375 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isGroupOwner(groupId) {
+      return exists(/databases/$(database)/documents/groups/$(groupId))
+        && get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid;
+    }
+
+    function isGroupMember(groupId) {
+      return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidGroup(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'budget', 'date', 'time', 'location', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'budget', 'date', 'time', 'location', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.budget, 0, 40)
+        && isValidString(data.date, 0, 40)
+        && isValidString(data.time, 0, 20)
+        && isValidString(data.location, 0, 120)
+        && isValidString(data.notes, 0, 500)
+        && data.status in ['open', 'drawn']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExclusionsList(arr) {
+      return arr is list
+        && arr.size() <= 20
+        && (arr.size() == 0 || isValidId(arr[0]));
+    }
+
+    function isValidMember(data, groupId, memberId) {
+      return data.keys().hasAll([
+          'uid', 'groupId', 'displayName', 'avatarId', 'sizesOrPrefs', 'avoid', 'exclusions', 'wishlistCount', 'hasRevealed', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'groupId', 'displayName', 'avatarId', 'sizesOrPrefs', 'avoid', 'exclusions', 'wishlistCount', 'hasRevealed', 'joinedAt', 'updatedAt'
+        ])
+        && data.uid == memberId
+        && data.groupId == groupId
+        && isValidId(data.uid)
+        && isValidId(data.groupId)
+        && isValidString(data.displayName, 1, 60)
+        && data.avatarId in ['santa', 'reindeer', 'elf', 'snowman', 'hat', 'star']
+        && isValidString(data.sizesOrPrefs, 0, 300)
+        && isValidString(data.avoid, 0, 300)
+        && isValidExclusionsList(data.exclusions)
+        && data.wishlistCount is int
+        && data.wishlistCount >= 0
+        && data.wishlistCount <= 100
+        && data.hasRevealed is bool
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWishlistItem(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'title', 'detail', 'url', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'detail', 'url', 'createdAt', 'updatedAt'])
+        && data.ownerId == memberId
+        && isValidId(data.ownerId)
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.detail, 0, 200)
+        && isValidString(data.url, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssignment(data, groupId, giverId) {
+      return data.keys().hasAll(['groupId', 'giverId', 'recipientId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['groupId', 'giverId', 'recipientId', 'createdAt', 'updatedAt'])
+        && data.groupId == groupId
+        && data.giverId == giverId
+        && isValidId(data.groupId)
+        && isValidId(data.giverId)
+        && isValidId(data.recipientId)
+        && data.recipientId != giverId
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMembership(data, userId, groupId) {
+      return data.keys().hasAll(['userId', 'groupId', 'groupName', 'role', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'groupId', 'groupName', 'role', 'joinedAt', 'updatedAt'])
+        && data.userId == userId
+        && data.groupId == groupId
+        && isValidId(data.userId)
+        && isValidId(data.groupId)
+        && isValidString(data.groupName, 1, 100)
+        && data.role in ['owner', 'member']
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /groups/{groupId}
+    // -------------------------------------------------------------------------
+    match /groups/{groupId} {
+      // Anyone with the exact groupId invite code can fetch the non-PII group header to join
+      allow get: if isSignedIn() && isValidId(groupId);
+
+      // Scoped list query strictly limited to owner's own groups
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(groupId)
+        && isValidGroup(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(groupId)
+        && isValidGroup(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Update event metadata
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'budget', 'date', 'time', 'location', 'notes', 'updatedAt'
+          ])
+          ||
+          // Action 2: Mark draw status transition (open <-> drawn)
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(groupId)
+        && existing().ownerId == request.auth.uid;
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/members/{memberId}
+      // -----------------------------------------------------------------------
+      match /members/{memberId} {
+        allow get: if isSignedIn()
+          && isValidId(groupId)
+          && isValidId(memberId)
+          && (request.auth.uid == memberId || isGroupMember(groupId));
+
+        allow list: if isSignedIn()
+          && isValidId(groupId)
+          && existing().groupId == groupId
+          && isGroupMember(groupId);
+
+        allow create: if isVerified()
+          && isValidId(groupId)
+          && isValidId(memberId)
+          && request.auth.uid == memberId
+          && isValidMember(incoming(), groupId, memberId)
+          && incoming().exclusions.size() == 0
+          && incoming().wishlistCount == 0
+          && incoming().hasRevealed == false
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/groups/$(groupId))
+          && existsAfter(/databases/$(database)/documents/users/$(memberId)/memberships/$(groupId));
+
+        allow update: if isVerified()
+          && isValidId(groupId)
+          && isValidId(memberId)
+          && isValidMember(incoming(), groupId, memberId)
+          && incoming().uid == existing().uid
+          && incoming().groupId == existing().groupId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && (
+            // Tier 1 (Member self-profile update)
+            (
+              request.auth.uid == memberId
+              && incoming().exclusions == existing().exclusions
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'avatarId', 'sizesOrPrefs', 'avoid', 'wishlistCount', 'hasRevealed', 'updatedAt'
+              ])
+            )
+            ||
+            // Tier 2 (Group owner managing exclusions or resetting draw reveal state)
+            (
+              isGroupOwner(groupId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'exclusions', 'hasRevealed', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerified()
+          && isValidId(groupId)
+          && isValidId(memberId)
+          && (request.auth.uid == memberId || isGroupOwner(groupId));
+
+        // ---------------------------------------------------------------------
+        // Subcollection: /groups/{groupId}/members/{memberId}/wishlist/{itemId}
+        // ---------------------------------------------------------------------
+        match /wishlist/{itemId} {
+          allow get: if isSignedIn()
+            && isValidId(groupId)
+            && isValidId(memberId)
+            && isValidId(itemId)
+            && isGroupMember(groupId);
+
+          allow list: if isSignedIn()
+            && isValidId(groupId)
+            && isValidId(memberId)
+            && existing().ownerId == memberId
+            && isGroupMember(groupId);
+
+          allow create: if isVerified()
+            && isValidId(groupId)
+            && isValidId(memberId)
+            && isValidId(itemId)
+            && request.auth.uid == memberId
+            && isValidWishlistItem(incoming(), memberId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && isGroupMember(groupId);
+
+          allow update: if isVerified()
+            && isValidId(groupId)
+            && isValidId(memberId)
+            && isValidId(itemId)
+            && request.auth.uid == memberId
+            && isValidWishlistItem(incoming(), memberId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'detail', 'url', 'updatedAt'
+            ])
+            && isGroupMember(groupId);
+
+          allow delete: if isVerified()
+            && isValidId(groupId)
+            && isValidId(memberId)
+            && isValidId(itemId)
+            && request.auth.uid == memberId
+            && isGroupMember(groupId);
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/assignments/{giverId}
+      // Strictly readable ONLY by giverId; never listable!
+      // -----------------------------------------------------------------------
+      match /assignments/{giverId} {
+        allow get: if isSignedIn()
+          && isValidId(groupId)
+          && isValidId(giverId)
+          && request.auth.uid == giverId
+          && isGroupMember(groupId);
+
+        allow list: if false;
+
+        allow create: if isVerified()
+          && isValidId(groupId)
+          && isValidId(giverId)
+          && isValidAssignment(incoming(), groupId, giverId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isGroupOwner(groupId)
+          && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(giverId))
+          && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(incoming().recipientId));
+
+        allow update: if isVerified()
+          && isValidId(groupId)
+          && isValidId(giverId)
+          && isValidAssignment(incoming(), groupId, giverId)
+          && incoming().groupId == existing().groupId
+          && incoming().giverId == existing().giverId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['recipientId', 'updatedAt'])
+          && isGroupOwner(groupId)
+          && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(incoming().recipientId));
+
+        allow delete: if isVerified()
+          && isValidId(groupId)
+          && isValidId(giverId)
+          && isGroupOwner(groupId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /users/{userId}/memberships/{groupId}
+    // Private index of groups each user has joined
+    // -------------------------------------------------------------------------
+    match /users/{userId}/memberships/{groupId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(groupId)
+        && request.auth.uid == userId;
+
+      allow list: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && existing().userId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidId(groupId)
+        && request.auth.uid == userId
+        && isValidMembership(incoming(), userId, groupId)
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(userId))
+        && (
+          incoming().role == 'member'
+          || (
+            incoming().role == 'owner'
+            && getAfter(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid
+          )
+        );
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidId(groupId)
+        && request.auth.uid == userId
+        && isValidMembership(incoming(), userId, groupId)
+        && incoming().userId == existing().userId
+        && incoming().groupId == existing().groupId
+        && incoming().role == existing().role
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['groupName', 'updatedAt']);
+
+      allow delete: if isVerified()
+        && isValidId(userId)
+        && isValidId(groupId)
+        && request.auth.uid == userId;
+    }
+  }
+}
