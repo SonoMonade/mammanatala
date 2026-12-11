@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -24,6 +24,7 @@ import { AVATAR_OPTIONS, FestiveAvatar } from './FestiveAvatars';
 interface GroupsHomeViewProps {
   user: User;
   memberships: MembershipDoc[];
+  membershipsLoaded: boolean;
   initialInviteCode: string | null;
   onEnterGroup: (groupId: string) => void;
   onClearInviteCode: () => void;
@@ -33,6 +34,7 @@ interface GroupsHomeViewProps {
 export function GroupsHomeView({
   user,
   memberships,
+  membershipsLoaded,
   initialInviteCode,
   onEnterGroup,
   onClearInviteCode,
@@ -41,8 +43,18 @@ export function GroupsHomeView({
   const defaultName = (user.displayName || 'Partecipante').split(' ')[0].slice(0, 40);
 
   const [mode, setMode] = useState<'list' | 'create' | 'join'>(
-    initialInviteCode ? 'join' : memberships.length === 0 ? 'create' : 'list'
+    initialInviteCode ? 'join' : memberships.length > 0 ? 'list' : 'create'
   );
+  const initializedModeRef = useRef(false);
+
+  // Switch to saved groups list once memberships finish loading (if no invite code)
+  useEffect(() => {
+    if (!membershipsLoaded || initializedModeRef.current) return;
+    initializedModeRef.current = true;
+    if (!initialInviteCode && memberships.length > 0) {
+      setMode('list');
+    }
+  }, [membershipsLoaded, memberships.length, initialInviteCode]);
 
   // Join state
   const [inviteInput, setInviteInput] = useState(initialInviteCode ?? '');
@@ -61,6 +73,7 @@ export function GroupsHomeView({
   const [ownerName, setOwnerName] = useState(defaultName);
   const [ownerAvatar, setOwnerAvatar] = useState<AvatarId>('santa');
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   // Auto-load invite preview when arriving from a shared link (?group=...)
   useEffect(() => {
@@ -86,8 +99,9 @@ export function GroupsHomeView({
         } else {
           setPreviewGroup(header);
         }
-      } catch {
-        if (active) setJoinError('Impossibile verificare il codice invito.');
+      } catch (err) {
+        console.error('Invite check error:', err);
+        if (active) setJoinError('Impossibile verificare il codice invito. Riprova.');
       } finally {
         if (active) setJoinLoading(false);
       }
@@ -133,7 +147,8 @@ export function GroupsHomeView({
       } else {
         setPreviewGroup(header);
       }
-    } catch {
+    } catch (err) {
+      console.error('Lookup group error:', err);
       setJoinError('Errore nel controllo del gruppo. Riprova.');
     } finally {
       setJoinLoading(false);
@@ -159,8 +174,10 @@ export function GroupsHomeView({
       });
       onNotify(`Sei entrato in "${previewGroup.name}"!`, 'success');
       onEnterGroup(previewGroup.id);
-    } catch {
-      setJoinError('Non è stato possibile entrare nel gruppo. Riprova.');
+    } catch (err) {
+      console.error('Join group error:', err);
+      setJoinError('Non è stato possibile entrare nel gruppo. Riprova tra un attimo.');
+      onNotify('Errore nell’ingresso al gruppo.', 'error');
     } finally {
       setJoinLoading(false);
     }
@@ -170,6 +187,7 @@ export function GroupsHomeView({
     e.preventDefault();
     if (!groupName.trim() || !ownerName.trim()) return;
     setCreating(true);
+    setCreateError(null);
     try {
       const newGroupId = await createGroup({
         ownerUid: user.uid,
@@ -184,6 +202,11 @@ export function GroupsHomeView({
       });
       onNotify(`Gruppo "${groupName.trim()}" creato! Ora invita i partecipanti.`, 'success');
       onEnterGroup(newGroupId);
+    } catch (err) {
+      console.error('Create group error:', err);
+      const msg = 'Impossibile creare il gruppo al momento. Verifica la connessione e riprova.';
+      setCreateError(msg);
+      onNotify(msg, 'error');
     } finally {
       setCreating(false);
     }
@@ -538,6 +561,12 @@ export function GroupsHomeView({
               </div>
             </div>
           </div>
+
+          {createError && (
+            <p role="alert" className="text-sm font-medium text-[#D9383A]">
+              {createError}
+            </p>
+          )}
 
           <button
             type="submit"

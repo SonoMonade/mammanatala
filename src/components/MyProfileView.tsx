@@ -98,14 +98,22 @@ export function MyProfileView({
       setDetail('');
       setUrl('');
       onNotify('Desiderio aggiunto alla tua lista!', 'success');
+    } catch (err) {
+      console.error('Add wishlist item error:', err);
+      onNotify('Impossibile salvare il desiderio. Riprova.', 'error');
     } finally {
       setSavingItem(false);
     }
   };
 
   const handleDeleteWish = async (itemId: string) => {
-    await deleteWishlistItem(group.id, me.uid, itemId, myWishlist.length);
-    onNotify('Desiderio rimosso.', 'info');
+    try {
+      await deleteWishlistItem(group.id, me.uid, itemId, myWishlist.length);
+      onNotify('Desiderio rimosso.', 'info');
+    } catch (err) {
+      console.error('Delete wishlist item error:', err);
+      onNotify('Impossibile rimuovere il desiderio. Riprova.', 'error');
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -121,6 +129,9 @@ export function MyProfileView({
       });
       setEditingProfile(false);
       onNotify('Profilo aggiornato!', 'success');
+    } catch (err) {
+      console.error('Save profile error:', err);
+      onNotify('Impossibile aggiornare il profilo. Riprova.', 'error');
     } finally {
       setSavingProfile(false);
     }
@@ -128,9 +139,12 @@ export function MyProfileView({
 
   const handleUnwrapSecret = async () => {
     setRevealingNow(true);
-    fireRevealConfetti();
     try {
       await markMyRevealDone(group.id, me.uid);
+      fireRevealConfetti();
+    } catch (err) {
+      console.error('Mark reveal done error:', err);
+      onNotify('Errore durante l’apertura del regalo segreto. Riprova.', 'error');
     } finally {
       setRevealingNow(false);
     }

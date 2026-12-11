@@ -202,9 +202,29 @@ export async function joinGroup(params: {
   }
 }
 
+function forwardListenerError(
+  error: unknown,
+  op: OperationType,
+  path: string,
+  onError?: (err: Error) => void
+): void {
+  try {
+    handleFirestoreError(error, op, path);
+  } catch (structuredErr) {
+    const errObj =
+      structuredErr instanceof Error ? structuredErr : new Error(String(structuredErr));
+    if (onError) {
+      onError(errObj);
+    } else {
+      throw errObj;
+    }
+  }
+}
+
 export function subscribeUserMemberships(
   uid: string,
-  onData: (memberships: MembershipDoc[]) => void
+  onData: (memberships: MembershipDoc[]) => void,
+  onError?: (err: Error) => void
 ): () => void {
   const path = `users/${uid}/memberships`;
   const q = query(
@@ -227,14 +247,15 @@ export function subscribeUserMemberships(
       onData(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      forwardListenerError(error, OperationType.LIST, path, onError);
     }
   );
 }
 
 export function subscribeGroup(
   groupId: string,
-  onData: (group: GroupDoc | null) => void
+  onData: (group: GroupDoc | null) => void,
+  onError?: (err: Error) => void
 ): () => void {
   const path = `groups/${groupId}`;
   return onSnapshot(
@@ -258,14 +279,15 @@ export function subscribeGroup(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      forwardListenerError(error, OperationType.GET, path, onError);
     }
   );
 }
 
 export function subscribeMembers(
   groupId: string,
-  onData: (members: MemberDoc[]) => void
+  onData: (members: MemberDoc[]) => void,
+  onError?: (err: Error) => void
 ): () => void {
   const path = `groups/${groupId}/members`;
   const q = query(
@@ -300,7 +322,7 @@ export function subscribeMembers(
       onData(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      forwardListenerError(error, OperationType.LIST, path, onError);
     }
   );
 }
@@ -308,7 +330,8 @@ export function subscribeMembers(
 export function subscribeWishlist(
   groupId: string,
   memberId: string,
-  onData: (items: WishlistItemDoc[]) => void
+  onData: (items: WishlistItemDoc[]) => void,
+  onError?: (err: Error) => void
 ): () => void {
   const path = `groups/${groupId}/members/${memberId}/wishlist`;
   const q = query(
@@ -332,7 +355,7 @@ export function subscribeWishlist(
       onData(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      forwardListenerError(error, OperationType.LIST, path, onError);
     }
   );
 }
@@ -340,7 +363,8 @@ export function subscribeWishlist(
 export function subscribeMyAssignment(
   groupId: string,
   myUid: string,
-  onData: (assignment: AssignmentDoc | null) => void
+  onData: (assignment: AssignmentDoc | null) => void,
+  onError?: (err: Error) => void
 ): () => void {
   const path = `groups/${groupId}/assignments/${myUid}`;
   return onSnapshot(
@@ -358,7 +382,7 @@ export function subscribeMyAssignment(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      forwardListenerError(error, OperationType.GET, path, onError);
     }
   );
 }

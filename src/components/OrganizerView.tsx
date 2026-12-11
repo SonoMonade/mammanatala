@@ -76,6 +76,9 @@ export function OrganizerView({
         notes,
       });
       onNotify('Dettagli del gruppo salvati!', 'success');
+    } catch (err) {
+      console.error('Update group details error:', err);
+      onNotify('Impossibile salvare i dettagli del gruppo. Riprova.', 'error');
     } finally {
       setSavingDetails(false);
     }
@@ -100,6 +103,11 @@ export function OrganizerView({
         'Estrazione completata! Ogni partecipante ora può vedere il proprio abbinamento nel suo profilo.',
         'success'
       );
+    } catch (err) {
+      console.error('Run draw error:', err);
+      const msg = 'Errore durante il salvataggio dell’estrazione. Riprova tra un attimo.';
+      setDrawError({ error: msg });
+      onNotify(msg, 'error');
     } finally {
       setDrawing(false);
     }
@@ -276,9 +284,14 @@ export function OrganizerView({
                         <button
                           key={target.uid}
                           type="button"
-                          onClick={() =>
-                            toggleMemberExclusion(group.id, giver, target, reciprocal)
-                          }
+                          onClick={async () => {
+                            try {
+                              await toggleMemberExclusion(group.id, giver, target, reciprocal);
+                            } catch (err) {
+                              console.error('Toggle exclusion error:', err);
+                              onNotify('Impossibile aggiornare l’esclusione. Riprova.', 'error');
+                            }
+                          }}
                           className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                             excluded
                               ? 'bg-[#D9383A] border-[#D9383A] text-white'

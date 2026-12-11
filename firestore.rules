@@ -28,7 +28,7 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
     function isValidString(val, minLen, maxLen) {
@@ -142,7 +142,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(groupId);
 
       // Scoped list query strictly limited to owner's own groups
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
 
       allow create: if isVerified()
         && isValidId(groupId)
@@ -184,7 +184,7 @@ service cloud.firestore {
 
         allow list: if isSignedIn()
           && isValidId(groupId)
-          && existing().groupId == groupId
+          && resource.data.groupId == groupId
           && isGroupMember(groupId);
 
         allow create: if isVerified()
@@ -245,7 +245,7 @@ service cloud.firestore {
           allow list: if isSignedIn()
             && isValidId(groupId)
             && isValidId(memberId)
-            && existing().ownerId == memberId
+            && resource.data.ownerId == memberId
             && isGroupMember(groupId);
 
           allow create: if isVerified()
@@ -336,7 +336,7 @@ service cloud.firestore {
       allow list: if isSignedIn()
         && isValidId(userId)
         && request.auth.uid == userId
-        && existing().userId == request.auth.uid;
+        && resource.data.userId == request.auth.uid;
 
       allow create: if isVerified()
         && isValidId(userId)

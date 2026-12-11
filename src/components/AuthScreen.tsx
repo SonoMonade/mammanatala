@@ -18,11 +18,22 @@ export function AuthScreen({ pendingInviteCode }: AuthScreenProps) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
+      console.error('Google Sign-In error:', err);
       const code = (err as { code?: string })?.code;
       if (code === 'auth/popup-closed-by-user') {
         setErrorMsg('Accesso annullato. Riprova quando sei pronto.');
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMsg(
+          'Il browser ha bloccato la finestra di accesso Google. Consenti i popup per questo sito e riprova.'
+        );
+      } else if (code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          'Dominio non ancora autorizzato in Firebase Authentication. Apri l’app dal link ufficiale o autorizza il dominio nella console Firebase.'
+        );
       } else {
-        setErrorMsg('Non è stato possibile accedere con Google. Controlla i popup e riprova.');
+        setErrorMsg(
+          `Errore durante l’accesso con Google${code ? ` (${code})` : ''}. Riprova.`
+        );
       }
     } finally {
       setSigningIn(false);
